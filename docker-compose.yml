@@ -1,0 +1,63 @@
+# =====================================================================
+# docker-compose.yml — піднімає MySQL 8.0 з автозавантаженням titanic.csv
+# =====================================================================
+
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: hw04-mysql
+    restart: unless-stopped
+
+    # ------------------------- Змінні середовища -----------------------
+    # MySQL-образ при першому старті:
+    #   - створить базу MYSQL_DATABASE
+    #   - створить користувача MYSQL_USER з MYSQL_PASSWORD і дасть йому
+    #     всі права на MYSQL_DATABASE
+    #   - встановить пароль root = MYSQL_ROOT_PASSWORD
+    environment:
+      MYSQL_DATABASE: my_database
+      MYSQL_USER: user
+      MYSQL_PASSWORD: userpass
+      MYSQL_ROOT_PASSWORD: rootpass
+
+    # ------------------------- Прокидання порта ------------------------
+    # Хост:Контейнер. localhost:3306 ззовні -> 3306 у контейнері.
+    ports:
+      - "3306:3306"
+
+    # ------------------------- Volumes ---------------------------------
+    # 1. init.sql — у /docker-entrypoint-initdb.d/, MySQL-образ
+    #    автоматично виконує всі *.sql / *.sh з цієї директорії при
+    #    ПЕРШОМУ старті (тобто коли data-dir порожній).
+    # 2. titanic.csv — у /var/lib/mysql-files/, щоб LOAD DATA INFILE
+    #    міг його прочитати (через secure-file-priv).
+    # 3. Іменований volume mysql_data — щоб дані пережили перезапуск
+    #    контейнера. Видалити: docker compose down -v.
+    volumes:
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./titanic.csv:/var/lib/mysql-files/titanic.csv:ro
+      - mysql_data:/var/lib/mysql
+
+    # ------------------------- Опції MySQL-сервера ---------------------
+    # --secure-file-priv=/var/lib/mysql-files
+    #   обмежує LOAD DATA INFILE / SELECT ... INTO OUTFILE цією
+    #   директорією. Без цього LOAD DATA INFILE заблокують.
+    command:
+      - --secure-file-priv=/var/lib/mysql-files
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+
+    # ------------------------- Healthcheck -----------------------------
+    # mysqladmin ping повертає 0, якщо сервер відповідає.
+    # interval — як часто перевіряти, retries — скільки разів пробувати,
+    # start_period — пільговий час на старті (MySQL довго піднімається).
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost",
+             "-u", "root", "-prootpass"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  mysql_data:
